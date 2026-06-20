@@ -1,0 +1,7 @@
+print("Bienvenido a mi calculadora")
+print("¿Qué operación deseas realizar?")
+print("1. Suma")
+print("2. Resta")
+print("3. Multiplicación")
+print("4. División")
+operacion = input("Ingresa el número de la operación que deseas realizar: ")

@@ -1,0 +1,121 @@
+import speech_recognition as sr
+import subprocess
+import asyncio
+import edge_tts
+import pygame
+import psutil
+
+VOZ = "es-MX-JorgeNeural"
+VELOCIDAD = "+20%"
+
+# ── diccionario de apps ───────────────────────────────────────
+# nombre que dices : (comando para abrir, proceso para cerrar)
+APPS = {
+    "spotify":        ("start spotify",                          "Spotify.exe"),
+    "navegador":      ("start msedge",                          "msedge.exe"),
+    "bloc de notas":  ("start notepad",                         "Notepad.exe"),
+    "calculadora":    ("start calc",                            "CalculatorApp.exe"),
+    "gmail":          ("start msedge --new-window https://mail.google.com", "msedge.exe"),
+    "geometry dash":  ("start steam://rungameid/322170",        "GeometryDash.exe"),
+}
+async def hablar_async(texto):
+    communicate = edge_tts.Communicate(texto, VOZ, rate=VELOCIDAD)
+    await communicate.save("jarvis_audio.mp3")
+
+def hablar(texto):
+    print(f"Jarvis: {texto}")
+    asyncio.run(hablar_async(texto))
+    pygame.mixer.init()
+    pygame.mixer.music.load("jarvis_audio.mp3")
+    pygame.mixer.music.play()
+    while pygame.mixer.music.get_busy():
+        pygame.time.Clock().tick(10)
+    pygame.mixer.quit()
+
+def escuchar():
+    r = sr.Recognizer()
+    r.energy_threshold = 300
+    r.dynamic_energy_threshold = False
+    with sr.Microphone() as source:
+        r.adjust_for_ambient_noise(source, duration=0.5)
+        print("Escuchando...")
+        try:
+            audio = r.listen(source, timeout=5, phrase_time_limit=8)
+        except sr.WaitTimeoutError:
+            return ""
+    try:
+        texto = r.recognize_google(audio, language="es-ES").lower()
+        print(f"Escuché: {texto}")  # ← agregá esto
+        return texto
+    except sr.UnknownValueError:
+        return ""
+    except sr.RequestError:
+        print("Error de conexión con Google")
+        return ""
+
+def abrir_app(nombre, comando):
+    hablar(f"Abriendo {nombre} señor")
+    subprocess.Popen(comando, shell=True)
+
+def cerrar_app(nombre, proceso):
+    cerrado = False
+    for p in psutil.process_iter(['name']):
+        try:
+            if proceso.lower() == p.info['name'].lower():
+                p.kill()
+                cerrado = True
+        except (psutil.NoSuchProcess, psutil.AccessDenied):
+            pass
+
+    if cerrado:
+        hablar(f"Cerrando {nombre} señor")
+    else:
+        hablar(f"{nombre} no estaba abierto señor")
+
+def ejecutar_comando(comando):
+    if not comando or "jarvis" not in comando:
+        return True
+
+    comando = comando.replace("jarvis", "").strip()
+
+    # detecta si dijo "abre" o "cierra"
+    if comando.startswith("abre"):
+        accion = "abre"
+        comando = comando.replace("abre", "").strip()
+    elif comando.startswith("cierra"):
+        accion = "cierra"
+        comando = comando.replace("cierra", "").strip()
+    elif "apaga" in comando or "apágate" in comando:
+        hablar("Hasta luego señor Martinez")
+        return False
+    else:
+        hablar("No entendí ese comando señor")
+        return True
+
+    # busca en el diccionario qué app mencionó
+    app_encontrada = None
+    for nombre in APPS:
+        if nombre in comando:
+            app_encontrada = nombre
+            break
+
+    if app_encontrada:
+        cmd_abrir, proceso = APPS[app_encontrada]
+        if accion == "abre":
+            abrir_app(app_encontrada, cmd_abrir)
+        else:
+            cerrar_app(app_encontrada, proceso)
+    else:
+        hablar("No conozco esa aplicación señor")
+
+    return True
+
+def main():
+    hablar("Hola, soy Jarvis tu asistente personal. ¿En qué le puedo ayudar hoy señor Martinez?")
+    activo = True
+    while activo:
+        texto = escuchar()
+        activo = ejecutar_comando(texto)
+
+if __name__ == "__main__":
+    main()
